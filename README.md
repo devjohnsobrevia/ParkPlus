@@ -12,6 +12,18 @@ Aplicación web progresiva (**PWA instalable** con `manifest.json`, `sw.js`, ico
 2. En **Build and deployment**, selecciona **Source: Deploy from a branch**, **Branch: `main`**, **Folder: `/docs`** y haz clic en **Save**.
 3. Espera ~1 minuto y abre `https://devjohnsobrevia.github.io/ParkPlus/` desde Chrome (Android) o Safari (iPhone) para **instalar ParkPlus como app**.
 
+## Acceso con PIN y roles (`950_USUARIOS`)
+La API valida un token firmado HMAC-SHA256 (30 días, invalidable automáticamente al cambiar el PIN) y permisos por rol en el servidor (`src/AuthService.gs`):
+- **`ADMIN`** (`estacionamientoparkplus@gmail.com` / `devjohnsobrevia@gmail.com`): acceso completo (Ingresar, Activos, POS, Informes, Config, eliminar registros y administrar usuarios/PINs).
+- **`OPERADOR`** (`usuarioparkplus@gmail.com`): acceso solo a operación diaria (Ingresar, Activos, POS/Cobro y Tickets). Las acciones administrativas responden `forbidden: true` en backend y se ocultan en la interfaz.
+
+Usuarios iniciales creados automáticamente en la pestaña **`950_USUARIOS`** *(cámbialos en **Config → Usuarios y PINs**)*:
+| Nombre | Correo | Rol | PIN inicial |
+| :--- | :--- | :--- | :--- |
+| Admin ParkPlus | `estacionamientoparkplus@gmail.com` | `ADMIN` | `1234` |
+| John Dev | `devjohnsobrevia@gmail.com` | `ADMIN` | `2026` |
+| Operador ParkPlus | `usuarioparkplus@gmail.com` | `OPERADOR` | `0000` |
+
 ## Características principales
 - **PWA real instalable:** Manifiesto Web (`docs/manifest.json`), Service Worker con caché offline para shell/logos (`docs/sw.js`), iconos `192×192`, `512×512`, `maskable 512×512` y `apple-touch-icon`.
 - **Cámara trasera directa + OCR nativo de Google Drive:** `<input type="file" accept="image/*" capture="environment">` abre la cámara al instante sin menús intermedios, comprime la foto en el cliente, lee la patente con Drive API v3 OCR y corrige confusiones comunes (`0/O`, `1/I`, `5/S`, `8/B`) según formato chileno (`ABCD12`, `AB1234`, `ABC12`).

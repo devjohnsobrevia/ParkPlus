@@ -13,6 +13,14 @@ const {
   calculateParkingFee
 } = require('../src/Pricing.gs');
 
+const {
+  PUBLIC_ACTIONS,
+  OPERATOR_ACTIONS,
+  ADMIN_ONLY_ACTIONS,
+  validatePinFormat,
+  isActionAllowedForRole
+} = require('../src/AuthService.gs');
+
 let passed = 0;
 function test(name, fn) {
   fn();
@@ -258,6 +266,43 @@ test('QrLib.html genera matriz QR V1 válida y SVG nítido', () => {
 
   assert.strictEqual(fmt1, fmt2, 'Ambas copias de format info QR deben coincidir');
   assert.ok(VALID_FORMAT_L.includes(fmt1), 'Format info QR debe pertenecer a tabla ECC-L válida');
+});
+
+// 8. Autenticación por PIN y control de acceso por roles (RBAC)
+test('validatePinFormat acepta 4-6 dígitos y rechaza formatos inválidos', () => {
+  assert.strictEqual(validatePinFormat('0000'), true);
+  assert.strictEqual(validatePinFormat('1234'), true);
+  assert.strictEqual(validatePinFormat('123456'), true);
+  assert.strictEqual(validatePinFormat('123'), false);
+  assert.strictEqual(validatePinFormat('1234567'), false);
+  assert.strictEqual(validatePinFormat('12ab'), false);
+  assert.strictEqual(validatePinFormat(''), false);
+});
+
+test('isActionAllowedForRole aplica RBAC estricto para público, OPERADOR y ADMIN', () => {
+  // Públicas sin rol
+  PUBLIC_ACTIONS.forEach(act => {
+    assert.strictEqual(isActionAllowedForRole(act, null), true, act + ' debe ser pública');
+    assert.strictEqual(isActionAllowedForRole(act, 'OPERADOR'), true);
+    assert.strictEqual(isActionAllowedForRole(act, 'ADMIN'), true);
+  });
+
+  // Operador permitido en operación diaria
+  ['apiGetBootstrap', 'apiRegisterEntry', 'apiRecognizePlate', 'apiAddOrUpdateCartItem', 'apiCheckoutVehicle', 'apiSaveEntryTicketPdf'].forEach(act => {
+    assert.strictEqual(isActionAllowedForRole(act, 'OPERADOR'), true, 'OPERADOR debe poder usar ' + act);
+  });
+
+  // Operador denegado en acciones administrativas
+  ADMIN_ONLY_ACTIONS.forEach(act => {
+    assert.strictEqual(isActionAllowedForRole(act, 'OPERADOR'), false, 'OPERADOR NO debe poder usar ' + act);
+    assert.strictEqual(isActionAllowedForRole(act, 'ADMIN'), true, 'ADMIN debe poder usar ' + act);
+    assert.strictEqual(isActionAllowedForRole(act, null), false, 'Sin rol NO debe poder usar ' + act);
+  });
+
+  // Ningún solapamiento accidental
+  OPERATOR_ACTIONS.forEach(act => {
+    assert.strictEqual(ADMIN_ONLY_ACTIONS.includes(act), false, act + ' no debe estar duplicada');
+  });
 });
 
 console.log('\n✅ Todas las pruebas pasaron (' + passed + '/' + passed + ').');

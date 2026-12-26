@@ -5,7 +5,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'parkplus-pwa-v1';
+var CACHE_NAME = 'parkplus-pwa-v2';
 var PRECACHE_URLS = [
   './',
   './index.html',

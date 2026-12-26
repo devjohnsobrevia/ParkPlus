@@ -6,6 +6,8 @@
 
   var STORAGE_API_KEY = 'parkplus_api_url';
   var STORAGE_INSTALL_DISMISSED = 'parkplus_install_dismissed';
+  var STORAGE_AUTH_TOKEN = 'parkplus_auth_token';
+  var STORAGE_AUTH_USER = 'parkplus_auth_user';
 
   var LOCAL_LOGOS = {
     color: './assets/LOGO_PARK_PLUS.jpeg',
@@ -14,6 +16,9 @@
 
   var STATE = {
     view: 'entry',
+    currentUser: null,
+    users: [],
+    pinBuffer: '',
     logos: { color: LOCAL_LOGOS.color, bw: LOCAL_LOGOS.bw },
     settings: { ticketWidthMm: '58', reportEmail: '', businessName: 'PARK PLUS', ticketFooter: 'Conserve este ticket para su salida.' },
     activeVehicles: [],
@@ -75,6 +80,119 @@
       if (url && url.trim()) localStorage.setItem(STORAGE_API_KEY, url.trim());
       else localStorage.removeItem(STORAGE_API_KEY);
     } catch (e) {}
+  }
+
+  function getAuthToken() {
+    try { return localStorage.getItem(STORAGE_AUTH_TOKEN) || ''; } catch (e) { return ''; }
+  }
+
+  function saveAuthSession(token, user) {
+    STATE.currentUser = user || null;
+    try {
+      if (token) localStorage.setItem(STORAGE_AUTH_TOKEN, token);
+      else localStorage.removeItem(STORAGE_AUTH_TOKEN);
+      if (user) localStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(user));
+      else localStorage.removeItem(STORAGE_AUTH_USER);
+    } catch (e) {}
+  }
+
+  function clearAuthSession() {
+    STATE.currentUser = null;
+    STATE.users = [];
+    try {
+      localStorage.removeItem(STORAGE_AUTH_TOKEN);
+      localStorage.removeItem(STORAGE_AUTH_USER);
+    } catch (e) {}
+  }
+
+  function renderPinDots() {
+    var box = $('pinDots');
+    if (!box) return;
+    var len = STATE.pinBuffer.length;
+    var total = Math.max(4, Math.min(6, len > 4 ? len : 4));
+    var html = '';
+    for (var i = 0; i < total; i++) {
+      html += '<span class="pin-dot' + (i < len ? ' filled' : '') + '"></span>';
+    }
+    box.innerHTML = html;
+    var btn = $('btnPinSubmit');
+    if (btn) btn.disabled = len < 4;
+  }
+
+  function showLoginOverlay(msg) {
+    STATE.pinBuffer = '';
+    renderPinDots();
+    $('pinError').textContent = msg || '';
+    $('loginOverlay').classList.remove('hidden');
+  }
+
+  function hideLoginOverlay() {
+    $('loginOverlay').classList.add('hidden');
+    $('pinError').textContent = '';
+    STATE.pinBuffer = '';
+  }
+
+  function applyRoleUi(user) {
+    var isAdmin = user && user.rol === 'ADMIN';
+    document.querySelectorAll('[data-admin-only="true"]').forEach(function (el) {
+      el.classList.toggle('hidden', !isAdmin);
+    });
+    var nav = document.querySelector('.bottom-nav');
+    if (nav) nav.classList.toggle('cols-3', !isAdmin);
+
+    var delVehBtn = $('btnDeleteVehicle');
+    if (delVehBtn) delVehBtn.classList.toggle('hidden', !isAdmin);
+
+    var badge = $('btnUserSession');
+    if (badge) {
+      if (user) {
+        var first = String(user.nombre || '').split(' ')[0] || user.rol;
+        badge.textContent = (isAdmin ? '👑 ' : '👤 ') + first;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    if (!isAdmin && (STATE.view === 'reports' || STATE.view === 'config')) {
+      switchView('entry');
+    }
+  }
+
+  function submitPinLogin() {
+    if (STATE.pinBuffer.length < 4 || STATE.busy) return;
+    STATE.busy = true;
+    var okBtn = $('btnPinSubmit');
+    okBtn.disabled = true;
+    okBtn.textContent = '...';
+    $('pinError').textContent = '';
+
+    apiCall('apiLoginWithPin', STATE.pinBuffer)
+      .then(function (res) {
+        if (!res || !res.ok || !res.token) {
+          $('pinError').textContent = (res && res.error) ? res.error : 'PIN incorrecto.';
+          STATE.pinBuffer = '';
+          renderPinDots();
+          var card = $('loginCard');
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          return;
+        }
+        saveAuthSession(res.token, res.user);
+        hideLoginOverlay();
+        applyRoleUi(res.user);
+        showToast('✓ Bienvenido, ' + res.user.nombre, 'ok');
+        return refreshData(true);
+      })
+      .catch(function (err) {
+        $('pinError').textContent = err.message || 'Error verificando PIN.';
+      })
+      .finally(function () {
+        STATE.busy = false;
+        okBtn.textContent = '✓ Entrar';
+        renderPinDots();
+      });
   }
 
   function validatePlateClient(raw, tipo) {
@@ -246,7 +364,8 @@
       },
       body: JSON.stringify({
         action: fnName,
-        args: args
+        args: args,
+        token: getAuthToken()
       })
     })
       .then(function (resp) {
@@ -261,6 +380,14 @@
           json = JSON.parse(text);
         } catch (e) {
           throw new Error('Respuesta inesperada del servidor. Verifica que la Web App esté publicada con acceso "Cualquier usuario".');
+        }
+        if (json && json.authRequired) {
+          clearAuthSession();
+          applyRoleUi(null);
+          showLoginOverlay(json.error || 'Ingresa tu PIN para continuar.');
+          var authErr = new Error(json.error || 'Sesión requerida.');
+          authErr.authRequired = true;
+          throw authErr;
         }
         if (!json || json.ok === false) {
           throw new Error((json && json.error) ? json.error : 'Error en servidor.');
@@ -399,6 +526,14 @@
   // ---------- Bootstrap / Sync ----------
   function applyBootstrap(data) {
     if (!data) return;
+    if (data.currentUser) {
+      STATE.currentUser = data.currentUser;
+      try { localStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(data.currentUser)); } catch (e) {}
+      applyRoleUi(data.currentUser);
+    }
+    if (Array.isArray(data.users)) {
+      STATE.users = data.users;
+    }
     // Priorizar logos locales cacheados por Service Worker para arranque instantáneo
     STATE.logos = {
       color: (data.logos && data.logos.color) ? data.logos.color : LOCAL_LOGOS.color,
@@ -1069,6 +1204,26 @@
     $('cfgBusinessPhone').value = STATE.settings.businessPhone || '';
     $('cfgTicketFooter').value = STATE.settings.ticketFooter || 'Conserve este ticket para su salida.';
     $('cfgApiUrl').value = getApiUrl();
+
+    var usersBox = $('cfgUsersList');
+    if (usersBox) {
+      usersBox.innerHTML = STATE.users.length > 0
+        ? STATE.users.map(function (u) {
+            var isAdm = u.rol === 'ADMIN';
+            var actChip = u.activo === 'SI'
+              ? '<span class="chip green">ACTIVO</span>'
+              : '<span class="chip red">INACTIVO</span>';
+            var isSelf = STATE.currentUser && STATE.currentUser.idUsuario === u.idUsuario;
+            return '<div class="list-row">' +
+              '<div><strong>' + esc(u.nombre) + '</strong> ' + actChip + '<br>' +
+              '<span style="font-size:11.5px;color:var(--muted);">' + esc(u.rol) + (u.email ? ' · ' + esc(u.email) : '') + '</span></div>' +
+              '<div style="display:flex;gap:6px;">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-edit-user="' + esc(u.idUsuario) + '">✎</button>' +
+                (!isSelf ? '<button type="button" class="btn btn-danger btn-sm" data-del-user="' + esc(u.idUsuario) + '">🗑</button>' : '') +
+              '</div></div>';
+          }).join('')
+        : '<div style="font-size:13px;color:var(--muted);">Sin usuarios cargados.</div>';
+    }
   }
 
   // ---------- Event Binding ----------
@@ -1419,6 +1574,109 @@
       }).catch(function (err) { showToast('Error: ' + err.message, 'err'); });
     });
 
+    // Teclado numérico PIN
+    document.querySelectorAll('[data-pin-key]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.getAttribute('data-pin-key');
+        if (key === 'del') {
+          STATE.pinBuffer = STATE.pinBuffer.slice(0, -1);
+          renderPinDots();
+          $('pinError').textContent = '';
+        } else if (key === 'ok') {
+          submitPinLogin();
+        } else if (/^\d$/.test(key) && STATE.pinBuffer.length < 6) {
+          STATE.pinBuffer += key;
+          renderPinDots();
+          $('pinError').textContent = '';
+        }
+      });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if ($('loginOverlay').classList.contains('hidden')) return;
+      if (/^\d$/.test(e.key) && STATE.pinBuffer.length < 6) {
+        STATE.pinBuffer += e.key;
+        renderPinDots();
+        $('pinError').textContent = '';
+      } else if (e.key === 'Backspace') {
+        STATE.pinBuffer = STATE.pinBuffer.slice(0, -1);
+        renderPinDots();
+      } else if (e.key === 'Enter' && STATE.pinBuffer.length >= 4) {
+        submitPinLogin();
+      }
+    });
+
+    // Cerrar sesión / cambiar usuario
+    $('btnUserSession').addEventListener('click', function () {
+      var nm = STATE.currentUser ? STATE.currentUser.nombre : 'usuario';
+      showConfirm('Cambiar usuario', '¿Cerrar la sesión de ' + nm + ' y volver al teclado PIN?', 'Salir', true)
+        .then(function (ok) {
+          if (!ok) return;
+          clearAuthSession();
+          applyRoleUi(null);
+          showLoginOverlay('');
+        });
+    });
+
+    // CRUD Usuarios y PINs (Solo Admin)
+    $('btnNewUser').addEventListener('click', function () {
+      $('userModalTitle').textContent = 'Nuevo Usuario';
+      $('userId').value = '';
+      $('userNombre').value = '';
+      $('userEmail').value = '';
+      $('userRol').value = 'OPERADOR';
+      $('userActivo').value = 'SI';
+      $('userPin').value = '';
+      $('userPinHint').textContent = 'Obligatorio: 4 a 6 dígitos numéricos.';
+      openModal('userModal');
+    });
+    $('cfgUsersList').addEventListener('click', function (e) {
+      var ed = e.target.closest('[data-edit-user]');
+      if (ed) {
+        var u = STATE.users.find(function (x) { return x.idUsuario === ed.getAttribute('data-edit-user'); });
+        if (!u) return;
+        $('userModalTitle').textContent = 'Editar Usuario';
+        $('userId').value = u.idUsuario;
+        $('userNombre').value = u.nombre;
+        $('userEmail').value = u.email || '';
+        $('userRol').value = u.rol;
+        $('userActivo').value = u.activo;
+        $('userPin').value = '';
+        $('userPinHint').textContent = 'Deja vacío para mantener el PIN actual.';
+        openModal('userModal');
+        return;
+      }
+      var del = e.target.closest('[data-del-user]');
+      if (del) {
+        var uid = del.getAttribute('data-del-user');
+        showConfirm('Eliminar usuario', '¿Eliminar este usuario y revocar su acceso PIN?', 'Eliminar', true).then(function (ok) {
+          if (!ok) return;
+          apiCall('apiDeleteUser', uid).then(function (res) {
+            if (!res || !res.ok) { showToast((res && res.error) ? res.error : 'Error.', 'err'); return; }
+            STATE.users = res.users;
+            renderConfig();
+            showToast('Usuario eliminado', 'ok');
+          }).catch(function (err) { showToast('Error: ' + err.message, 'err'); });
+        });
+      }
+    });
+    $('btnSaveUser').addEventListener('click', function () {
+      apiCall('apiSaveUser', {
+        idUsuario: $('userId').value,
+        nombre: $('userNombre').value,
+        email: $('userEmail').value,
+        rol: $('userRol').value,
+        activo: $('userActivo').value,
+        pin: $('userPin').value
+      }).then(function (res) {
+        if (!res || !res.ok) { showToast((res && res.error) ? res.error : 'Error.', 'err'); return; }
+        STATE.users = res.users;
+        closeModal('userModal');
+        renderConfig();
+        showToast('✓ Usuario guardado', 'ok');
+      }).catch(function (err) { showToast('Error: ' + err.message, 'err'); });
+    });
+
     // Conexión API URL
     $('btnSaveApiUrl').addEventListener('click', function () {
       var val = $('cfgApiUrl').value.trim();
@@ -1460,13 +1718,22 @@
   function init() {
     setupPwa();
     bindEvents();
+    renderPinDots();
     updateClocks();
     setInterval(updateClocks, 1000);
     setInterval(function () {
+      if (!STATE.currentUser) return;
       updateHeaderCounts();
       if (STATE.view === 'active') renderActiveList();
       if (STATE.view === 'pos') renderPos();
     }, 15000);
+
+    var token = getAuthToken();
+    if (!token) {
+      $('splashOverlay').classList.add('hidden');
+      showLoginOverlay('');
+      return;
+    }
 
     apiCall('apiGetBootstrap', { skipLogos: true })
       .then(function (data) {
@@ -1475,7 +1742,9 @@
       })
       .catch(function (err) {
         $('splashOverlay').classList.add('hidden');
-        showToast('Error inicializando: ' + err.message, 'err');
+        if (!err.authRequired) {
+          showToast('Error inicializando: ' + err.message, 'err');
+        }
       });
   }
 

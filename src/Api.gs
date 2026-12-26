@@ -1,8 +1,10 @@
 /**
- * ParkPlus — Controlador Web App, API JSON (CORS-free para PWA) y endpoints RPC (google.script.run).
+ * ParkPlus — Controlador Web App, API JSON (CORS-free para PWA) y dispatcher autenticado con RBAC.
  */
 
 var API_DISPATCH_MAP_ = {
+  apiLoginWithPin: apiLoginWithPin,
+  apiCheckSession: apiCheckSession,
   apiGetBootstrap: apiGetBootstrap,
   apiRecognizePlate: apiRecognizePlate,
   apiLookupPlatePhone: apiLookupPlatePhone,
@@ -23,7 +25,10 @@ var API_DISPATCH_MAP_ = {
   apiSaveSettings: apiSaveSettings,
   apiGetDailyReport: apiGetDailyReport,
   apiCreateDailyReportPdf: apiCreateDailyReportPdf,
-  apiSendDailyReportEmail: apiSendDailyReportEmail
+  apiSendDailyReportEmail: apiSendDailyReportEmail,
+  apiGetUsers: apiGetUsers,
+  apiSaveUser: apiSaveUser,
+  apiDeleteUser: apiDeleteUser
 };
 
 function jsonResponse_(payload) {
@@ -32,34 +37,86 @@ function jsonResponse_(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function dispatchApiAction_(action, args) {
-  if (action === 'ping') {
-    return {
-      ok: true,
-      service: 'ParkPlus API',
-      version: '2.0',
-      serverNowIso: new Date().toISOString()
-    };
+/**
+ * Dispatcher central unificado usado por doPost, doGet?action=... y google.script.run.
+ * Valida token HMAC y permisos por rol en servidor antes de ejecutar cualquier endpoint protegido.
+ */
+function apiDispatch(action, args, token) {
+  try {
+    var act = String(action || '').trim();
+    var safeArgs = Array.isArray(args) ? args : [];
+
+    if (!act) {
+      return { ok: false, error: 'Falta el campo "action".' };
+    }
+
+    if (act === 'ping') {
+      return {
+        ok: true,
+        service: 'ParkPlus API',
+        version: '3.0',
+        authRequired: true,
+        serverNowIso: new Date().toISOString()
+      };
+    }
+
+    if (!API_DISPATCH_MAP_[act]) {
+      return { ok: false, error: 'Acción API no permitida: ' + act };
+    }
+
+    // Endpoints públicos de autenticación
+    if (act === 'apiLoginWithPin') {
+      var loginRes = apiLoginWithPin(safeArgs[0]);
+      return { ok: true, data: loginRes };
+    }
+    if (act === 'apiCheckSession') {
+      var checkRes = apiCheckSession(safeArgs[0] !== undefined ? safeArgs[0] : token);
+      return { ok: true, data: checkRes };
+    }
+
+    // Endpoints protegidos: verificar sesión y rol
+    var user = verifyAuthToken_(token);
+    if (!user) {
+      return {
+        ok: false,
+        authRequired: true,
+        error: 'Sesión requerida o expirada. Ingresa tu PIN.'
+      };
+    }
+
+    if (!isActionAllowedForRole(act, user.rol)) {
+      return {
+        ok: false,
+        forbidden: true,
+        error: 'Permiso denegado: esta acción requiere rol Administrador.'
+      };
+    }
+
+    var result;
+    if (act === 'apiGetBootstrap') {
+      var opts = (safeArgs[0] && typeof safeArgs[0] === 'object') ? safeArgs[0] : {};
+      result = apiGetBootstrap({ skipLogos: !!opts.skipLogos, user: user });
+    } else if (act === 'apiDeleteUser') {
+      result = apiDeleteUser(safeArgs[0], user);
+    } else {
+      result = API_DISPATCH_MAP_[act].apply(null, safeArgs);
+    }
+
+    return { ok: true, data: result };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
   }
-  var fn = API_DISPATCH_MAP_[action];
-  if (!fn) {
-    throw new Error('Acción API no permitida: ' + String(action || ''));
-  }
-  var safeArgs = Array.isArray(args) ? args : [];
-  return fn.apply(null, safeArgs);
 }
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.action) {
-    try {
-      var action = String(e.parameter.action).trim();
-      var args = e.parameter.args ? JSON.parse(e.parameter.args) : [];
-      var data = dispatchApiAction_(action, args);
-      if (action === 'ping') return jsonResponse_(data);
-      return jsonResponse_({ ok: true, data: data });
-    } catch (err) {
-      return jsonResponse_({ ok: false, error: err && err.message ? err.message : String(err) });
+    var action = String(e.parameter.action).trim();
+    var args = [];
+    if (e.parameter.args) {
+      try { args = JSON.parse(e.parameter.args); } catch (parseErr) { args = []; }
     }
+    var token = e.parameter.token || '';
+    return jsonResponse_(apiDispatch(action, args, token));
   }
 
   var template = HtmlService.createTemplateFromFile('Index');
@@ -74,13 +131,7 @@ function doPost(e) {
   try {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     var body = JSON.parse(raw);
-    var action = String(body.action || '').trim();
-    if (!action) {
-      return jsonResponse_({ ok: false, error: 'Falta el campo "action".' });
-    }
-    var result = dispatchApiAction_(action, body.args);
-    if (action === 'ping') return jsonResponse_(result);
-    return jsonResponse_({ ok: true, data: result });
+    return jsonResponse_(apiDispatch(body.action, body.args, body.token));
   } catch (err) {
     return jsonResponse_({ ok: false, error: err && err.message ? err.message : String(err) });
   }
@@ -92,10 +143,11 @@ function include(filename) {
 
 /**
  * Carga inicial completa para la app móvil.
- * @param {{skipLogos?: boolean}=} opts Si skipLogos es true, omite base64 de logos (útil para PWA).
+ * @param {{skipLogos?: boolean, user?: Object}=} opts
  */
 function apiGetBootstrap(opts) {
   var options = opts || {};
+  var user = options.user || null;
   var now = new Date();
   var tarifas = getTarifas_();
   var cobroMinimo = getCobroMinimo_();
@@ -150,6 +202,8 @@ function apiGetBootstrap(opts) {
       };
 
   return {
+    currentUser: user,
+    users: (user && user.rol === 'ADMIN') ? getUsersSafe_() : [],
     logos: logos,
     settings: getAppSettings(),
     activeVehicles: activeVehicles,

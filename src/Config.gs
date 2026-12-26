@@ -14,8 +14,15 @@ const APP_CONFIG = {
     PRODUCTOS: '400_PRODUCTOS',
     VENTAS_EXTRAS: '500_VENTAS_EXTRAS',
     INFORMES: '800_INFORMES',
-    MENU: '900_MENU_PRINC'
+    MENU: '900_MENU_PRINC',
+    USUARIOS: '950_USUARIOS'
   },
+  AUTH_TOKEN_TTL_DAYS: 30,
+  DEFAULT_USERS: [
+    { ID_USUARIO: 'admin1', NOMBRE: 'Admin ParkPlus', EMAIL: 'estacionamientoparkplus@gmail.com', PIN: '1234', ROL: 'ADMIN', ACTIVO: 'SI' },
+    { ID_USUARIO: 'dev1', NOMBRE: 'John Dev', EMAIL: 'devjohnsobrevia@gmail.com', PIN: '2026', ROL: 'ADMIN', ACTIVO: 'SI' },
+    { ID_USUARIO: 'oper1', NOMBRE: 'Operador ParkPlus', EMAIL: 'usuarioparkplus@gmail.com', PIN: '0000', ROL: 'OPERADOR', ACTIVO: 'SI' }
+  ],
   DRIVE_IDS: {
     LOGO_COLOR: '1-WfLIhqydxtGxVIX3Cns8hW62Ql2W2V9',
     LOGO_BW: '1D8ANJilyzRSw4yz0cVJJ6q4jxdMmITVP',

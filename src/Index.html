@@ -16,6 +16,31 @@
     <div class="splash-text">Cargando ParkPlus...</div>
   </div>
 
+  <!-- Pantalla de acceso con PIN -->
+  <div id="loginOverlay" class="login-overlay hidden" role="dialog" aria-modal="true" aria-label="Iniciar sesión con PIN">
+    <div id="loginCard" class="login-card">
+      <img id="loginLogo" class="login-logo" alt="ParkPlus" />
+      <h2 class="login-title">ParkPlus</h2>
+      <div class="login-sub">Ingresa tu PIN de acceso (4 a 6 dígitos)</div>
+      <div id="pinDots" class="pin-dots" aria-live="polite"></div>
+      <div id="pinError" class="pin-error"></div>
+      <div class="numpad-grid">
+        <button type="button" class="num-btn" data-pin-key="1">1</button>
+        <button type="button" class="num-btn" data-pin-key="2">2</button>
+        <button type="button" class="num-btn" data-pin-key="3">3</button>
+        <button type="button" class="num-btn" data-pin-key="4">4</button>
+        <button type="button" class="num-btn" data-pin-key="5">5</button>
+        <button type="button" class="num-btn" data-pin-key="6">6</button>
+        <button type="button" class="num-btn" data-pin-key="7">7</button>
+        <button type="button" class="num-btn" data-pin-key="8">8</button>
+        <button type="button" class="num-btn" data-pin-key="9">9</button>
+        <button type="button" class="num-btn num-clear" data-pin-key="del">⌫ Borrar</button>
+        <button type="button" class="num-btn" data-pin-key="0">0</button>
+        <button type="button" id="btnPinSubmit" class="num-btn num-ok" data-pin-key="ok" disabled>✓ Entrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
@@ -29,6 +54,7 @@
       </div>
     </div>
     <div class="header-actions">
+      <button type="button" id="btnUserSession" class="user-badge-btn hidden" title="Cambiar usuario / Salir"></button>
       <span id="headerActiveBadge" class="active-pill">0 activos</span>
       <button type="button" id="btnRefresh" class="icon-btn" title="Actualizar datos" aria-label="Actualizar">⟳</button>
     </div>
@@ -339,6 +365,15 @@
           Guardar Ajustes
         </button>
       </div>
+
+      <!-- Usuarios y PINs (Solo Admin) -->
+      <div class="card">
+        <div class="card-title">
+          <span>👥 Usuarios y PINs</span>
+          <button type="button" id="btnNewUser" class="btn btn-orange btn-sm">+ Nuevo</button>
+        </div>
+        <div id="cfgUsersList"></div>
+      </div>
     </section>
 
   </main>
@@ -354,10 +389,10 @@
     <button type="button" class="nav-btn" data-view="pos">
       <span class="nav-icon">🛒</span><span>POS</span>
     </button>
-    <button type="button" class="nav-btn" data-view="reports">
+    <button type="button" class="nav-btn" data-view="reports" data-admin-only="true">
       <span class="nav-icon">📊</span><span>Informes</span>
     </button>
-    <button type="button" class="nav-btn" data-view="config">
+    <button type="button" class="nav-btn" data-view="config" data-admin-only="true">
       <span class="nav-icon">⚙️</span><span>Config</span>
     </button>
   </nav>
@@ -459,6 +494,47 @@
         <input id="productoPrecio" type="number" class="input" placeholder="1000">
       </div>
       <button type="button" id="btnSaveProducto" class="btn btn-primary btn-block" style="margin-top:14px;">Guardar Producto</button>
+    </div>
+  </div>
+
+  <!-- Modal Editar / Crear Usuario -->
+  <div id="userModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="userModalTitle" class="modal-title">Usuario</h3>
+        <button type="button" class="modal-close" data-close="userModal">×</button>
+      </div>
+      <input type="hidden" id="userId">
+      <div class="field">
+        <label for="userNombre">Nombre</label>
+        <input id="userNombre" type="text" class="input" placeholder="Ej: Operador Turno Mañana">
+      </div>
+      <div class="field">
+        <label for="userEmail">Correo (referencia)</label>
+        <input id="userEmail" type="email" class="input" placeholder="usuarioparkplus@gmail.com">
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="field" style="margin-top:0;">
+          <label for="userRol">Rol</label>
+          <select id="userRol" class="select">
+            <option value="OPERADOR">OPERADOR</option>
+            <option value="ADMIN">ADMIN</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:0;">
+          <label for="userActivo">Estado</label>
+          <select id="userActivo" class="select">
+            <option value="SI">ACTIVO</option>
+            <option value="NO">INACTIVO</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="userPin">PIN (4 a 6 dígitos)</label>
+        <input id="userPin" type="tel" inputmode="numeric" maxlength="6" class="input" placeholder="Ej: 4820">
+        <div id="userPinHint" style="font-size:11.5px;color:var(--muted);"></div>
+      </div>
+      <button type="button" id="btnSaveUser" class="btn btn-primary btn-block" style="margin-top:14px;">Guardar Usuario</button>
     </div>
   </div>
 

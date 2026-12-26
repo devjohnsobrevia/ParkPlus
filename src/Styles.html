@@ -1138,4 +1138,141 @@
       width: 76mm;
     }
   }
+
+  /* PIN Login Overlay & Role-Based UI */
+  .login-overlay {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(160deg, var(--navy) 0%, var(--navy-dark) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 9500;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    background: #FFFFFF;
+    border-radius: 24px;
+    padding: 24px 20px 20px 20px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.4);
+    text-align: center;
+  }
+  .login-logo {
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin: 0 auto 10px auto;
+    display: block;
+    box-shadow: 0 4px 16px rgba(11, 34, 83, 0.16);
+  }
+  .login-title {
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--navy);
+    margin: 0;
+  }
+  .login-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 4px 0 14px 0;
+    font-weight: 600;
+  }
+  .pin-dots {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    min-height: 28px;
+    margin-bottom: 10px;
+  }
+  .pin-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2.5px solid #CBD5E1;
+    background: transparent;
+    transition: all 0.12s ease;
+  }
+  .pin-dot.filled {
+    background: var(--orange);
+    border-color: var(--orange);
+    transform: scale(1.12);
+  }
+  .pin-error {
+    min-height: 20px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--crimson);
+    margin-bottom: 10px;
+  }
+  .numpad-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .num-btn {
+    height: 58px;
+    border-radius: 16px;
+    border: 1.5px solid var(--border);
+    background: #F8FAFC;
+    color: var(--navy);
+    font-size: 22px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+  .num-btn:active {
+    transform: scale(0.95);
+    background: var(--navy-soft);
+  }
+  .num-btn.num-clear {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .num-btn.num-ok {
+    background: linear-gradient(135deg, var(--emerald) 0%, var(--emerald-dark) 100%);
+    border-color: var(--emerald-dark);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .num-btn.num-ok:disabled {
+    opacity: 0.45;
+  }
+  .user-badge-btn {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .user-badge-btn:active {
+    background: rgba(255, 255, 255, 0.3);
+  }
+  .bottom-nav.cols-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  @keyframes shakePin {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+  }
+  .shake {
+    animation: shakePin 0.32s ease;
+  }
 </style>
