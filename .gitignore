@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+
+# Clasp credentials (NEVER commit secrets)
+.clasprc.json
+
+# Logs and OS junk
+*.log
+.DS_Store
+Thumbs.db
+
+# Sensitive local documentation (contains customer phone numbers)
+Application Documentation ParkPlus.pdf

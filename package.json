@@ -1,0 +1,17 @@
+{
+  "name": "parkplus-appscript",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ParkPlus mobile HTML Web App built on Google Apps Script and connected to APP_ESTACIONAMIENTO",
+  "scripts": {
+    "test": "node tests/pricing_and_ocr.test.js",
+    "clasp:login": "clasp login",
+    "clasp:push": "clasp push",
+    "clasp:pull": "clasp pull",
+    "clasp:open": "clasp open-script",
+    "clasp:deploy": "clasp deploy"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}
