@@ -1,8 +1,67 @@
 /**
- * ParkPlus — Controlador Web App y endpoints RPC (google.script.run).
+ * ParkPlus — Controlador Web App, API JSON (CORS-free para PWA) y endpoints RPC (google.script.run).
  */
 
+var API_DISPATCH_MAP_ = {
+  apiGetBootstrap: apiGetBootstrap,
+  apiRecognizePlate: apiRecognizePlate,
+  apiLookupPlatePhone: apiLookupPlatePhone,
+  apiRegisterEntry: apiRegisterEntry,
+  apiAddOrUpdateCartItem: apiAddOrUpdateCartItem,
+  apiRemoveCartItem: apiRemoveCartItem,
+  apiUpdateVehicleCoupon: apiUpdateVehicleCoupon,
+  apiUpdateVehicleInfo: apiUpdateVehicleInfo,
+  apiCheckoutVehicle: apiCheckoutVehicle,
+  apiDeleteVehicle: apiDeleteVehicle,
+  apiSaveEntryTicketPdf: apiSaveEntryTicketPdf,
+  apiSaveTarifa: apiSaveTarifa,
+  apiDeleteTarifa: apiDeleteTarifa,
+  apiSaveCobroMinimo: apiSaveCobroMinimo,
+  apiSaveCobroHorario: apiSaveCobroHorario,
+  apiSaveProducto: apiSaveProducto,
+  apiDeleteProducto: apiDeleteProducto,
+  apiSaveSettings: apiSaveSettings,
+  apiGetDailyReport: apiGetDailyReport,
+  apiCreateDailyReportPdf: apiCreateDailyReportPdf,
+  apiSendDailyReportEmail: apiSendDailyReportEmail
+};
+
+function jsonResponse_(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function dispatchApiAction_(action, args) {
+  if (action === 'ping') {
+    return {
+      ok: true,
+      service: 'ParkPlus API',
+      version: '2.0',
+      serverNowIso: new Date().toISOString()
+    };
+  }
+  var fn = API_DISPATCH_MAP_[action];
+  if (!fn) {
+    throw new Error('Acción API no permitida: ' + String(action || ''));
+  }
+  var safeArgs = Array.isArray(args) ? args : [];
+  return fn.apply(null, safeArgs);
+}
+
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action) {
+    try {
+      var action = String(e.parameter.action).trim();
+      var args = e.parameter.args ? JSON.parse(e.parameter.args) : [];
+      var data = dispatchApiAction_(action, args);
+      if (action === 'ping') return jsonResponse_(data);
+      return jsonResponse_({ ok: true, data: data });
+    } catch (err) {
+      return jsonResponse_({ ok: false, error: err && err.message ? err.message : String(err) });
+    }
+  }
+
   var template = HtmlService.createTemplateFromFile('Index');
   return template
     .evaluate()
@@ -11,14 +70,32 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+function doPost(e) {
+  try {
+    var raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    var body = JSON.parse(raw);
+    var action = String(body.action || '').trim();
+    if (!action) {
+      return jsonResponse_({ ok: false, error: 'Falta el campo "action".' });
+    }
+    var result = dispatchApiAction_(action, body.args);
+    if (action === 'ping') return jsonResponse_(result);
+    return jsonResponse_({ ok: true, data: result });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+
 function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
 /**
  * Carga inicial completa para la app móvil.
+ * @param {{skipLogos?: boolean}=} opts Si skipLogos es true, omite base64 de logos (útil para PWA).
  */
-function apiGetBootstrap() {
+function apiGetBootstrap(opts) {
+  var options = opts || {};
   var now = new Date();
   var tarifas = getTarifas_();
   var cobroMinimo = getCobroMinimo_();
@@ -65,11 +142,15 @@ function apiGetBootstrap() {
     return (b.fechaSalidaIso || b.fechaIngresoIso || '').localeCompare(a.fechaSalidaIso || a.fechaIngresoIso || '');
   });
 
+  var logos = options.skipLogos
+    ? { color: '', bw: '' }
+    : {
+        color: getCachedDriveImageDataUri_(APP_CONFIG.DRIVE_IDS.LOGO_COLOR, 'pp_logo_color'),
+        bw: getCachedDriveImageDataUri_(APP_CONFIG.DRIVE_IDS.LOGO_BW, 'pp_logo_bw')
+      };
+
   return {
-    logos: {
-      color: getCachedDriveImageDataUri_(APP_CONFIG.DRIVE_IDS.LOGO_COLOR, 'pp_logo_color'),
-      bw: getCachedDriveImageDataUri_(APP_CONFIG.DRIVE_IDS.LOGO_BW, 'pp_logo_bw')
-    },
+    logos: logos,
     settings: getAppSettings(),
     activeVehicles: activeVehicles,
     recentFinished: finishedVehicles.slice(0, 25),

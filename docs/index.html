@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>ParkPlus — Estacionamiento</title>
+
+  <!-- PWA Manifest & Icons -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0B2253">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ParkPlus">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+  <!-- Splash inicial -->
+  <div id="splashOverlay" class="splash-overlay">
+    <img id="splashLogo" class="splash-logo" src="./assets/LOGO_PARK_PLUS.jpeg" alt="ParkPlus" />
+    <div class="spinner"></div>
+    <div class="splash-text">Cargando ParkPlus...</div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Header fijo superior -->
+  <header class="top-header">
+    <div class="brand-row">
+      <img id="headerLogo" class="brand-logo" src="./assets/LOGO_PARK_PLUS.jpeg" alt="ParkPlus" />
+      <div>
+        <div class="brand-title">Park<span>Plus</span></div>
+        <div class="brand-sub">Estacionamiento</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="headerActiveBadge" class="active-pill">0 activos</span>
+      <button type="button" id="btnRefresh" class="icon-btn" title="Actualizar datos" aria-label="Actualizar">⟳</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+
+    <!-- Banner de instalación PWA (Android/Chrome/Edge e iOS Safari) -->
+    <div id="installBanner" class="install-banner hidden" role="region" aria-label="Instalar aplicación">
+      <div class="install-banner-text">
+        <strong>Instala ParkPlus en tu celular</strong>
+        <span id="installBannerMsg">Úsala como app nativa con acceso directo desde tu pantalla de inicio.</span>
+      </div>
+      <div class="install-banner-actions">
+        <button type="button" id="btnInstallApp" class="btn btn-orange btn-sm">📲 Instalar App</button>
+        <button type="button" id="btnDismissInstall" class="install-dismiss" aria-label="Cerrar">×</button>
+      </div>
+    </div>
+
+    <!-- ===================================== -->
+    <!-- VISTA 1: INGRESO RÁPIDO               -->
+    <!-- ===================================== -->
+    <section id="view-entry" class="view-section">
+      <div class="card">
+        <div class="card-title">
+          <span>Nuevo Ingreso</span>
+          <span id="entryClock" style="font-size:12px;color:var(--muted);font-weight:700;"></span>
+        </div>
+
+        <!-- Tipo de vehículo -->
+        <div class="segmented" role="group" aria-label="Tipo de vehículo">
+          <button type="button" class="seg-btn active" data-tipo="AUTO">🚗 Auto</button>
+          <button type="button" class="seg-btn" data-tipo="CAMIONETA">🚙 Camioneta</button>
+          <button type="button" class="seg-btn" data-tipo="MOTO">🏍️ Moto</button>
+        </div>
+
+        <!-- Botón DIRECTO de cámara trasera (sin diálogo intermedio) -->
+        <div style="margin-top:14px;">
+          <input id="plateCameraInput" type="file" accept="image/*" capture="environment" class="sr-only">
+          <input id="plateGalleryInput" type="file" accept="image/*" class="sr-only">
+          <label for="plateCameraInput" class="camera-cta">
+            <span style="font-size:24px;">📷</span>
+            <span>Tomar Foto de Patente</span>
+          </label>
+          <label for="plateGalleryInput" class="gallery-link">Elegir imagen desde galería</label>
+        </div>
+
+        <!-- Vista previa y estado OCR -->
+        <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+          <img id="photoPreviewImg" alt="Foto patente" />
+          <button type="button" id="btnClearPhoto" class="photo-clear-btn" aria-label="Quitar foto">×</button>
+          <div id="ocrOverlay" class="ocr-overlay hidden">
+            <div class="spinner"></div>
+            <span>Leyendo patente con OCR...</span>
+          </div>
+        </div>
+        <div id="ocrStatus" class="ocr-status hidden"></div>
+
+        <!-- Patente estilo placa chilena -->
+        <div style="margin-top:14px;">
+          <div class="plate-box">
+            <div class="plate-box-top">CHILE</div>
+            <input id="entryPlate" type="text" class="plate-input" placeholder="ABCD12" maxlength="8" autocomplete="off" autocapitalize="characters">
+          </div>
+          <div id="plateHint" class="plate-hint">Auto/Camioneta: ABCD12 o AB1234 · Sin guiones</div>
+        </div>
+
+        <!-- Teléfono opcional con autocompletado -->
+        <div class="field">
+          <label for="entryPhone">Teléfono WhatsApp (opcional)</label>
+          <div class="phone-row">
+            <span class="phone-prefix">+56 9</span>
+            <input id="entryPhone" type="tel" inputmode="numeric" placeholder="7649 3511" maxlength="12">
+          </div>
+          <div id="phoneLookupNote" style="font-size:11.5px;color:var(--emerald-dark);font-weight:700;" class="hidden"></div>
+        </div>
+
+        <!-- Cupón -->
+        <div class="field">
+          <label>Cupón de Tarifa</label>
+          <div id="entryCoupons" class="coupon-row">
+            <button type="button" class="coupon-btn active" data-cupon="NINGUNO">Ninguno</button>
+            <button type="button" class="coupon-btn" data-cupon="PP20">PP20</button>
+            <button type="button" class="coupon-btn" data-cupon="PP22">PP22</button>
+            <button type="button" class="coupon-btn" data-cupon="PP24">PP24</button>
+          </div>
+          <div id="entryCouponNote" class="coupon-note"></div>
+        </div>
+
+        <button type="button" id="btnRegisterEntry" class="btn btn-primary btn-block" style="margin-top:16px;min-height:54px;font-size:16px;">
+          ✓ Registrar Ingreso y Ticket
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- VISTA 2: VEHÍCULOS ACTIVOS            -->
+    <!-- ===================================== -->
+    <section id="view-active" class="view-section hidden">
+      <div class="kpi-grid">
+        <div class="kpi-card orange">
+          <div class="kpi-label">Activos ahora</div>
+          <div id="kpiActiveCount" class="kpi-value">0</div>
+          <div class="kpi-sub">En estacionamiento</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">En curso est.</div>
+          <div id="kpiActiveAmount" class="kpi-value">$0</div>
+          <div class="kpi-sub">Parking + productos</div>
+        </div>
+      </div>
+
+      <input id="activeSearch" type="search" class="input" placeholder="🔍 Buscar por patente, N° ticket o teléfono...">
+
+      <div id="activeList" style="display:flex;flex-direction:column;gap:10px;"></div>
+
+      <details class="card" style="margin-top:4px;">
+        <summary style="font-weight:800;color:var(--navy);cursor:pointer;font-size:14px;">
+          Últimos finalizados (<span id="finishedCount">0</span>)
+        </summary>
+        <div id="finishedList" style="margin-top:10px;"></div>
+      </details>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- VISTA 3: POS / CARRITO / COBRO        -->
+    <!-- ===================================== -->
+    <section id="view-pos" class="view-section hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Vehículo seleccionado</span>
+          <span id="posRuleBadge" class="chip"></span>
+        </div>
+        <div id="posVehicleSelector" class="selector-scroll"></div>
+        <div id="posSelectedSummary" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- Carrito actual -->
+      <div id="posCartCard" class="card hidden">
+        <div class="card-title">
+          <span>🛒 Carrito de Productos</span>
+          <span id="posCartTotalChip" class="chip orange">$0</span>
+        </div>
+        <div id="posCartItems"></div>
+      </div>
+
+      <!-- Catálogo de productos -->
+      <div class="card">
+        <div class="card-title">
+          <span>Agregar Productos</span>
+          <span style="font-size:11px;color:var(--muted);font-weight:700;">Toca para sumar</span>
+        </div>
+        <div id="posProductGrid" class="prod-grid"></div>
+      </div>
+
+      <!-- Barra fija inferior de cobro -->
+      <div id="posCheckoutBar" class="checkout-bar hidden">
+        <div class="cb-lines">
+          <span>Estacionamiento (<span id="cbMinutes">0</span> min)</span>
+          <strong id="cbParking">$0</strong>
+        </div>
+        <div class="cb-lines">
+          <span>Productos del carrito</span>
+          <strong id="cbProducts">$0</strong>
+        </div>
+        <div class="cb-total-row">
+          <div>
+            <div class="cb-total-lbl">Total a cobrar</div>
+            <div id="cbGrandTotal" class="cb-total-val">$0</div>
+          </div>
+          <button type="button" id="btnCheckout" class="btn btn-success" style="min-width:165px;min-height:50px;">
+            💵 Confirmar Cobro
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- VISTA 4: INFORMES DIARIOS             -->
+    <!-- ===================================== -->
+    <section id="view-reports" class="view-section hidden">
+      <div class="card">
+        <div class="card-title"><span>Informe Diario</span></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="reportDateInput" type="date" class="input" style="flex:1;">
+          <button type="button" id="btnLoadReport" class="btn btn-primary" style="min-height:46px;">Ver</button>
+        </div>
+        <div class="grid-2" style="margin-top:10px;">
+          <button type="button" id="btnGenReportPdf" class="btn btn-orange btn-sm">📄 Guardar PDF Drive</button>
+          <button type="button" id="btnSendReportMail" class="btn btn-primary btn-sm">✉️ Enviar Correo</button>
+        </div>
+        <div id="reportActionNote" class="ocr-status hidden" style="margin-top:10px;"></div>
+      </div>
+
+      <div id="reportContent" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="kpi-grid">
+          <div class="kpi-card green">
+            <div class="kpi-label">Total Recaudado</div>
+            <div id="repTotal" class="kpi-value">$0</div>
+            <div id="repFinalizados" class="kpi-sub">0 pagados</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Vehículos</div>
+            <div id="repVehiculos" class="kpi-value">0</div>
+            <div id="repDesgloseTipo" class="kpi-sub">0 autos / 0 motos</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Estacionamiento</div>
+            <div id="repParking" class="kpi-value">$0</div>
+          </div>
+          <div class="kpi-card orange">
+            <div class="kpi-label">Productos Extras</div>
+            <div id="repProductos" class="kpi-value">$0</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Productos vendidos</span></div>
+          <div id="repProductsList"></div>
+        </div>
+
+        <div class="card" style="overflow-x:auto;">
+          <div class="card-title"><span>Movimientos del día</span></div>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Patente</th>
+                <th>Ing.</th>
+                <th>Sal.</th>
+                <th style="text-align:right;">Total</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="repMovementsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- VISTA 5: CONFIGURACIÓN                -->
+    <!-- ===================================== -->
+    <section id="view-config" class="view-section hidden">
+      <!-- Switches Cobro Mínimo y Horario -->
+      <div class="card">
+        <div class="card-title"><span>Reglas de Cobro</span></div>
+
+        <div class="list-row">
+          <div>
+            <div style="font-weight:800;color:var(--navy);">Cobro Mínimo</div>
+            <div style="font-size:12px;color:var(--muted);">Aplica piso mínimo sobre $300</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="cfgMinToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+          <input id="cfgMinValor" type="number" class="input" placeholder="300" style="flex:1;min-height:42px;">
+          <button type="button" id="btnSaveCobroMin" class="btn btn-primary btn-sm">Guardar Mínimo</button>
+        </div>
+
+        <div class="list-row" style="margin-top:12px;border-top:1px solid var(--border);padding-top:14px;">
+          <div>
+            <div style="font-weight:800;color:var(--navy);">Cobro por Horario</div>
+            <div style="font-size:12px;color:var(--muted);">Usa tramos horarios de 150_TARIFAS</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="cfgHorarioToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Tarifas -->
+      <div class="card">
+        <div class="card-title">
+          <span>Tarifas</span>
+          <button type="button" id="btnNewTarifa" class="btn btn-orange btn-sm">+ Nueva</button>
+        </div>
+        <div id="cfgTarifasList"></div>
+      </div>
+
+      <!-- Productos -->
+      <div class="card">
+        <div class="card-title">
+          <span>Productos (POS)</span>
+          <button type="button" id="btnNewProducto" class="btn btn-orange btn-sm">+ Nuevo</button>
+        </div>
+        <div id="cfgProductsList"></div>
+      </div>
+
+      <!-- Ticket y Correo -->
+      <div class="card">
+        <div class="card-title"><span>Ticket Térmico e Informes</span></div>
+        <div class="field">
+          <label for="cfgTicketWidth">Ancho de papel térmico</label>
+          <select id="cfgTicketWidth" class="select">
+            <option value="58">58 mm (estándar portátil)</option>
+            <option value="80">80 mm (impresora de mesón)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfgReportEmail">Correo para Informe Diario</label>
+          <input id="cfgReportEmail" type="email" class="input" placeholder="estacionamientoparkplus@gmail.com">
+        </div>
+        <div class="field">
+          <label for="cfgBusinessAddress">Dirección en ticket (opcional)</label>
+          <input id="cfgBusinessAddress" type="text" class="input" placeholder="Ej: Av. Principal 123">
+        </div>
+        <div class="field">
+          <label for="cfgBusinessPhone">Teléfono en ticket (opcional)</label>
+          <input id="cfgBusinessPhone" type="text" class="input" placeholder="Ej: +56 9 1234 5678">
+        </div>
+        <div class="field">
+          <label for="cfgTicketFooter">Mensaje al pie del ticket</label>
+          <input id="cfgTicketFooter" type="text" class="input" placeholder="Conserve este ticket para su salida.">
+        </div>
+        <button type="button" id="btnSaveSettings" class="btn btn-primary btn-block" style="margin-top:12px;">
+          Guardar Ajustes
+        </button>
+      </div>
+
+      <!-- Conexión API (PWA -> Apps Script) -->
+      <div class="card">
+        <div class="card-title"><span>Conexión API (Apps Script)</span></div>
+        <div class="field">
+          <label for="cfgApiUrl">URL de implementación Web App</label>
+          <input id="cfgApiUrl" type="url" class="input" style="font-size:12.5px;" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+        <div class="grid-2" style="margin-top:10px;">
+          <button type="button" id="btnSaveApiUrl" class="btn btn-primary btn-sm">Guardar URL</button>
+          <button type="button" id="btnResetApiUrl" class="btn btn-outline btn-sm">Restaurar</button>
+        </div>
+        <div id="apiConnStatus" style="font-size:11.5px;color:var(--muted);margin-top:8px;"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Navegación inferior 5 pestañas -->
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-btn active" data-view="entry">
+      <span class="nav-icon">📷</span><span>Ingresar</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="active">
+      <span class="nav-icon">🚗</span><span>Activos</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="pos">
+      <span class="nav-icon">🛒</span><span>POS</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="reports">
+      <span class="nav-icon">📊</span><span>Informes</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="config">
+      <span class="nav-icon">⚙️</span><span>Config</span>
+    </button>
+  </nav>
+
+  <!-- Modal Ticket / Comprobante -->
+  <div id="ticketModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="ticketModalTitle" class="modal-title">Ticket</h3>
+        <button type="button" class="modal-close" data-close="ticketModal">×</button>
+      </div>
+      <div id="ticketPreviewContainer"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+        <button type="button" id="btnPrintTicket" class="btn btn-primary btn-block">🖨️ Imprimir Ticket</button>
+        <div class="grid-2">
+          <button type="button" id="btnSaveTicketPdf" class="btn btn-orange btn-sm">📄 PDF en Drive</button>
+          <a id="btnTicketWa" href="#" target="_blank" rel="noopener" class="btn btn-wa btn-sm hidden">💬 WhatsApp</a>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-close="ticketModal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Vehículo -->
+  <div id="editVehicleModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">Editar Registro</h3>
+        <button type="button" class="modal-close" data-close="editVehicleModal">×</button>
+      </div>
+      <input type="hidden" id="editVehicleId">
+      <div class="field">
+        <label for="editVehicleTipo">Tipo de vehículo</label>
+        <select id="editVehicleTipo" class="select">
+          <option value="AUTO">AUTO</option>
+          <option value="CAMIONETA">CAMIONETA</option>
+          <option value="MOTO">MOTO</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="editVehiclePlate">Patente</label>
+        <input id="editVehiclePlate" type="text" class="input" style="text-transform:uppercase;font-weight:800;">
+      </div>
+      <div class="field">
+        <label for="editVehiclePhone">Teléfono WhatsApp</label>
+        <input id="editVehiclePhone" type="tel" class="input" placeholder="9 1234 5678">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+        <button type="button" id="btnSaveEditVehicle" class="btn btn-primary btn-block">Guardar Cambios</button>
+        <button type="button" id="btnDeleteVehicle" class="btn btn-danger btn-block">Eliminar Registro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar / Crear Tarifa -->
+  <div id="tarifaModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="tarifaModalTitle" class="modal-title">Tarifa</h3>
+        <button type="button" class="modal-close" data-close="tarifaModal">×</button>
+      </div>
+      <input type="hidden" id="tarifaId">
+      <div class="field">
+        <label for="tarifaConcepto">Concepto</label>
+        <input id="tarifaConcepto" type="text" class="input" placeholder="Ej: Diurna Normal">
+      </div>
+      <div class="field">
+        <label for="tarifaValor">Valor por minuto ($)</label>
+        <input id="tarifaValor" type="number" class="input" placeholder="30">
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="field" style="margin-top:0;">
+          <label for="tarifaInicio">Hora inicio</label>
+          <input id="tarifaInicio" type="time" step="1" class="input">
+        </div>
+        <div class="field" style="margin-top:0;">
+          <label for="tarifaFin">Hora fin</label>
+          <input id="tarifaFin" type="time" step="1" class="input">
+        </div>
+      </div>
+      <button type="button" id="btnSaveTarifa" class="btn btn-primary btn-block" style="margin-top:14px;">Guardar Tarifa</button>
+    </div>
+  </div>
+
+  <!-- Modal Editar / Crear Producto -->
+  <div id="productoModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="productoModalTitle" class="modal-title">Producto</h3>
+        <button type="button" class="modal-close" data-close="productoModal">×</button>
+      </div>
+      <input type="hidden" id="productoId">
+      <div class="field">
+        <label for="productoNombre">Nombre del producto</label>
+        <input id="productoNombre" type="text" class="input" placeholder="Ej: Agua Mineral">
+      </div>
+      <div class="field">
+        <label for="productoPrecio">Precio ($)</label>
+        <input id="productoPrecio" type="number" class="input" placeholder="1000">
+      </div>
+      <button type="button" id="btnSaveProducto" class="btn btn-primary btn-block" style="margin-top:14px;">Guardar Producto</button>
+    </div>
+  </div>
+
+  <!-- Modal Confirmación -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width:380px;">
+      <div class="modal-header">
+        <h3 id="confirmTitle" class="modal-title">Confirmar</h3>
+      </div>
+      <p id="confirmMessage" style="margin:0 0 16px 0;color:var(--text);font-size:14.5px;"></p>
+      <div class="grid-2">
+        <button type="button" id="confirmCancel" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="confirmOk" class="btn btn-danger">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Área dedicada de impresión térmica -->
+  <div id="printArea"></div>
+
+  <script src="./config.js"></script>
+  <script src="./qr.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
